@@ -100,21 +100,22 @@ public class TransferService {
         return TransferResponse.from(saved);
     }
 
-    @Transactional
-    public TransferResponse getTransfer(String id) {
-        TransferRequest transfer = transferRequestRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Transfer request not found: " + id));
-
-        // Check if consent has been signed
+    private TransferRequest syncConsentStatus(TransferRequest transfer) {
         if (transfer.getStatus() == TransferRequestStatus.AWAITING_SELLER_CONSENT) {
             SigningRequestResponse signingReq = signingRequestService.getRequest(transfer.getSigningRequestId());
             if (signingReq.getStatus() == SigningRequestStatus.COMPLETED) {
                 transfer.setStatus(TransferRequestStatus.AWAITING_REGISTRAR_APPROVAL);
-                transfer = transferRequestRepository.save(transfer);
+                return transferRequestRepository.save(transfer);
             }
         }
+        return transfer;
+    }
 
-        return TransferResponse.from(transfer);
+    @Transactional
+    public TransferResponse getTransfer(String id) {
+        TransferRequest transfer = transferRequestRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Transfer request not found: " + id));
+        return TransferResponse.from(syncConsentStatus(transfer));
     }
 
     @Transactional
@@ -211,16 +212,23 @@ public class TransferService {
         return TransferResponse.from(updated);
     }
 
+    @Transactional
     public List<TransferResponse> getPendingRegistrarTransfers() {
+        // Sync any AWAITING_SELLER_CONSENT transfers whose signing request is already COMPLETED
+        transferRequestRepository.findByStatus(TransferRequestStatus.AWAITING_SELLER_CONSENT)
+                .forEach(this::syncConsentStatus);
+
         return transferRequestRepository.findByStatus(TransferRequestStatus.AWAITING_REGISTRAR_APPROVAL)
                 .stream()
                 .map(TransferResponse::from)
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public List<TransferResponse> getTransfersForRecord(String recordId) {
         return transferRequestRepository.findByRecordId(recordId)
                 .stream()
+                .map(this::syncConsentStatus)
                 .map(TransferResponse::from)
                 .collect(Collectors.toList());
     }
