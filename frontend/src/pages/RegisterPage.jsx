@@ -17,6 +17,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Input from '../components/Input.jsx';
 import Button from '../components/Button.jsx';
+import GrainOverlay from '../components/GrainOverlay.jsx';
+import BrandLogo from '../components/BrandLogo.jsx';
+import SectionLabel from '../components/SectionLabel.jsx';
 
 function validateForm({ email, password, confirmPassword }) {
   const errors = {};
@@ -78,14 +81,21 @@ export default function RegisterPage() {
 
   return (
     <div className="auth-page">
+      <GrainOverlay />
       <div className="auth-card">
+        <div className="auth-top-row">
+          <Link to="/" className="auth-home-link">← Overview</Link>
+          <SectionLabel>REGISTER</SectionLabel>
+        </div>
         <div className="auth-logo">
-          <h1>🌏 Terra Ledger</h1>
-          <p>Create a citizen account</p>
+          <Link to="/" className="auth-brand-link">
+            <BrandLogo size="lg" />
+          </Link>
+          <p>Create a citizen land records account</p>
         </div>
 
         {apiError && (
-          <div className="alert alert-error" style={{ marginBottom: '1.25rem' }} role="alert">
+          <div className="alert alert-error mb-5" role="alert">
             {apiError}
           </div>
         )}

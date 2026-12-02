@@ -69,6 +69,15 @@ export function AuthProvider({ children }) {
   }, [persist]);
 
   /**
+   * Link/verify a wallet challenge and update stored session.
+   * @param {{ nonce: string, signature: string }} payload
+   */
+  const linkWallet = useCallback(async (payload) => {
+    const authResponse = await authApi.verifyWalletChallenge(payload);
+    return persist(authResponse);
+  }, [persist]);
+
+  /**
    * Clear local session.
    */
   const logout = useCallback(() => {
@@ -89,6 +98,7 @@ export function AuthProvider({ children }) {
     // Actions
     login,
     register,
+    linkWallet,
     logout,
   };
 

@@ -29,3 +29,20 @@ export function register({ email, password }) {
 export function login({ email, password }) {
   return post('/auth/login', { email, password });
 }
+
+/**
+ * Request an EIP-191 wallet challenge nonce + message for the signed-in user.
+ * @returns {Promise<{ nonce: string, message: string, expiresAt: string }>}
+ */
+export function getWalletChallenge() {
+  return post('/auth/wallet/challenge', {});
+}
+
+/**
+ * Verify a signed EIP-191 wallet challenge and link wallet to current user.
+ * @param {{ nonce: string, signature: string }} payload
+ * @returns {Promise<AuthResponse>}
+ */
+export function verifyWalletChallenge({ nonce, signature }) {
+  return post('/auth/wallet/verify', { nonce, signature });
+}

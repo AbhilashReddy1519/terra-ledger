@@ -351,4 +351,126 @@ public class MutationAndTransferIntegrationTest {
                         .content("{}"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    @DisplayName("Registrar can reject a transfer and seller can cancel a pending transfer")
+    void testRegistrarRejectAndSellerCancelTransfer() throws Exception {
+        RecordResponse initialRecord = uploadAndCommitInitialRecord();
+
+        CreateTransferRequest transferDto = new CreateTransferRequest(
+                initialRecord.getId(),
+                "Bob Singh",
+                "0x1111111111111111111111111111111111111111",
+                citizenAddress
+        );
+
+        String create1 = mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + citizenToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(transferDto)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        TransferResponse t1 = objectMapper.readValue(create1, TransferResponse.class);
+
+        // Registrar rejects t1
+        String rejectJson = mockMvc.perform(post("/api/registrar/transfers/" + t1.getId() + "/reject")
+                        .header("Authorization", "Bearer " + registrarToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"remarks\":\"Missing tax clearance\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        TransferResponse rejected = objectMapper.readValue(rejectJson, TransferResponse.class);
+        assertThat(rejected.getStatus()).isEqualTo(TransferRequestStatus.REJECTED);
+
+        // Seller creates t2 and cancels it
+        String create2 = mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + citizenToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(transferDto)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        TransferResponse t2 = objectMapper.readValue(create2, TransferResponse.class);
+
+        String cancelJson = mockMvc.perform(post("/api/transfers/" + t2.getId() + "/cancel")
+                        .header("Authorization", "Bearer " + citizenToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        TransferResponse cancelled = objectMapper.readValue(cancelJson, TransferResponse.class);
+        assertThat(cancelled.getStatus()).isEqualTo(TransferRequestStatus.REJECTED);
+    }
+
+    @Test
+    @DisplayName("Transferred record appears in buyer account when buyer wallet is linked")
+    void testTransferredRecordAppearsInBuyerAccount() throws Exception {
+        // 1. Register buyer and link buyer's wallet
+        User buyer = new User("buyer_m8@example.com", passwordEncoder.encode("password123"), Role.CITIZEN);
+        buyer = userRepository.save(buyer);
+        String buyerToken = jwtTokenProvider.generateToken(buyer);
+
+        ECKeyPair buyerKeyPair = Keys.createEcKeyPair();
+        String buyerAddr = "0x" + Keys.getAddress(buyerKeyPair).toLowerCase();
+
+        String chalJson = mockMvc.perform(post("/auth/wallet/challenge")
+                        .header("Authorization", "Bearer " + buyerToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        ChallengeResponse chal = objectMapper.readValue(chalJson, ChallengeResponse.class);
+        String buyerSig = signPersonalMessage(chal.getMessage(), buyerKeyPair);
+        mockMvc.perform(post("/auth/wallet/verify")
+                        .header("Authorization", "Bearer " + buyerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyChallengeRequest(chal.getNonce(), buyerSig))))
+                .andExpect(status().isOk());
+
+        // 2. Seller uploads & officer commits v1
+        RecordResponse initialRecord = uploadAndCommitInitialRecord();
+
+        // 3. Seller initiates transfer to buyerAddr
+        CreateTransferRequest transferDto = new CreateTransferRequest(
+                initialRecord.getId(),
+                "Abhilash Reddy",
+                buyerAddr,
+                citizenAddress
+        );
+        String createJson = mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + citizenToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(transferDto)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        TransferResponse transfer = objectMapper.readValue(createJson, TransferResponse.class);
+
+        // 4. Seller signs consent
+        String srJson = mockMvc.perform(get("/api/signing/requests/" + transfer.getSigningRequestId())
+                        .header("Authorization", "Bearer " + citizenToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        SigningRequestResponse sr = objectMapper.readValue(srJson, SigningRequestResponse.class);
+        String consentSig = signPersonalMessage(sr.getCanonicalPayload(), citizenKeyPair);
+        mockMvc.perform(post("/api/signing/requests/" + sr.getId() + "/submit")
+                        .header("Authorization", "Bearer " + citizenToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new SubmitSignatureRequest(consentSig))))
+                .andExpect(status().isOk());
+
+        // 5. Registrar approves transfer
+        mockMvc.perform(post("/api/registrar/transfers/" + transfer.getId() + "/approve")
+                        .header("Authorization", "Bearer " + registrarToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk());
+
+        // 6. Buyer lists their records -> sees the transferred record with ownerName "Abhilash Reddy" & v2!
+        String buyerRecordsJson = mockMvc.perform(get("/api/records")
+                        .header("Authorization", "Bearer " + buyerToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        RecordResponse[] buyerRecords = objectMapper.readValue(buyerRecordsJson, RecordResponse[].class);
+        assertThat(buyerRecords).hasSize(1);
+        assertThat(buyerRecords[0].getId()).isEqualTo(initialRecord.getId());
+        assertThat(buyerRecords[0].getOwnerName()).isEqualTo("Abhilash Reddy");
+        assertThat(buyerRecords[0].getCurrentVersion()).isEqualTo(2);
+        assertThat(buyerRecords[0].getFileName()).isEqualTo("mutation_transfer_v2.txt");
+        assertThat(buyerRecords[0].getFileContentType()).startsWith("text/plain");
+    }
 }

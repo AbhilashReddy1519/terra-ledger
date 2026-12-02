@@ -5,6 +5,8 @@ import com.terraledger.dto.*;
 import com.terraledger.repository.LandRecordRepository;
 import com.terraledger.repository.RecordVersionRepository;
 import com.terraledger.repository.TransferRequestRepository;
+import com.terraledger.repository.UserRepository;
+import com.terraledger.repository.WalletRepository;
 import com.terraledger.security.UserPrincipal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +28,8 @@ public class TransferService {
     private final TransferRequestRepository transferRequestRepository;
     private final LandRecordRepository landRecordRepository;
     private final RecordVersionRepository recordVersionRepository;
+    private final WalletRepository walletRepository;
+    private final UserRepository userRepository;
     private final SigningRequestService signingRequestService;
     private final EncryptionService encryptionService;
     private final IpfsClientService ipfsClientService;
@@ -35,6 +39,8 @@ public class TransferService {
     public TransferService(TransferRequestRepository transferRequestRepository,
                            LandRecordRepository landRecordRepository,
                            RecordVersionRepository recordVersionRepository,
+                           WalletRepository walletRepository,
+                           UserRepository userRepository,
                            SigningRequestService signingRequestService,
                            EncryptionService encryptionService,
                            IpfsClientService ipfsClientService,
@@ -43,6 +49,8 @@ public class TransferService {
         this.transferRequestRepository = transferRequestRepository;
         this.landRecordRepository = landRecordRepository;
         this.recordVersionRepository = recordVersionRepository;
+        this.walletRepository = walletRepository;
+        this.userRepository = userRepository;
         this.signingRequestService = signingRequestService;
         this.encryptionService = encryptionService;
         this.ipfsClientService = ipfsClientService;
@@ -100,21 +108,22 @@ public class TransferService {
         return TransferResponse.from(saved);
     }
 
-    @Transactional
-    public TransferResponse getTransfer(String id) {
-        TransferRequest transfer = transferRequestRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Transfer request not found: " + id));
-
-        // Check if consent has been signed
+    private TransferRequest syncConsentStatus(TransferRequest transfer) {
         if (transfer.getStatus() == TransferRequestStatus.AWAITING_SELLER_CONSENT) {
             SigningRequestResponse signingReq = signingRequestService.getRequest(transfer.getSigningRequestId());
             if (signingReq.getStatus() == SigningRequestStatus.COMPLETED) {
                 transfer.setStatus(TransferRequestStatus.AWAITING_REGISTRAR_APPROVAL);
-                transfer = transferRequestRepository.save(transfer);
+                return transferRequestRepository.save(transfer);
             }
         }
+        return transfer;
+    }
 
-        return TransferResponse.from(transfer);
+    @Transactional
+    public TransferResponse getTransfer(String id) {
+        TransferRequest transfer = transferRequestRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Transfer request not found: " + id));
+        return TransferResponse.from(syncConsentStatus(transfer));
     }
 
     @Transactional
@@ -182,11 +191,15 @@ public class TransferService {
         );
         recordVersionRepository.save(newVersion);
 
-        // 5. Update LandRecord state
+        // 5. Update LandRecord state & transfer record ownership to buyer account when matched
         record.setOwnerName(transfer.getBuyerName());
         record.setCurrentVersion(nextVer);
         record.setSha256Hash(sha256Hex);
         record.setIpfsCid(ipfsCid);
+        record.setFileName("mutation_transfer_v" + nextVer + ".txt");
+        record.setFileContentType("text/plain; charset=utf-8");
+        record.setFileSize((long) transferDocBytes.length);
+        resolveBuyerUserId(transfer).ifPresent(record::setUploadedBy);
         landRecordRepository.save(record);
 
         // 6. Update TransferRequest state
@@ -211,18 +224,104 @@ public class TransferService {
         return TransferResponse.from(updated);
     }
 
+    @Transactional
+    public TransferResponse rejectTransfer(String transferId, ApproveTransferRequest rejectDto, UserPrincipal registrarUser) {
+        String registrarEmail = (registrarUser != null) ? registrarUser.getEmail() : "registrar@example.com";
+        TransferRequest transfer = transferRequestRepository.findById(transferId)
+                .orElseThrow(() -> new IllegalArgumentException("Transfer request not found: " + transferId));
+
+        if (transfer.getStatus() == TransferRequestStatus.APPROVED) {
+            throw new IllegalStateException("Cannot reject a transfer that has already been approved.");
+        }
+        if (transfer.getStatus() == TransferRequestStatus.REJECTED) {
+            throw new IllegalStateException("Transfer request has already been rejected.");
+        }
+
+        transfer.setStatus(TransferRequestStatus.REJECTED);
+        transfer.setApprovedBy(registrarEmail);
+        TransferRequest updated = transferRequestRepository.save(transfer);
+
+        String remarks = (rejectDto != null && rejectDto.getRemarks() != null && !rejectDto.getRemarks().isBlank())
+                ? rejectDto.getRemarks()
+                : "Rejected by Land Registrar";
+
+        auditService.logEvent(
+                registrarEmail,
+                "REJECT_TRANSFER",
+                "LandRecord",
+                transfer.getRecordId(),
+                "Rejected transfer " + transferId + " to " + transfer.getBuyerName() + ": " + remarks
+        );
+
+        return TransferResponse.from(updated);
+    }
+
+    @Transactional
+    public TransferResponse cancelTransfer(String transferId, UserPrincipal currentUser) {
+        TransferRequest transfer = transferRequestRepository.findById(transferId)
+                .orElseThrow(() -> new IllegalArgumentException("Transfer request not found: " + transferId));
+
+        if (currentUser != null && !currentUser.isOfficerOrAdmin()
+                && !transfer.getSellerUserId().equals(currentUser.getId())) {
+            throw new IllegalStateException("Only the initiating seller or an admin can cancel this transfer.");
+        }
+        if (transfer.getStatus() == TransferRequestStatus.APPROVED) {
+            throw new IllegalStateException("Cannot cancel a transfer that has already been approved.");
+        }
+        if (transfer.getStatus() == TransferRequestStatus.REJECTED) {
+            throw new IllegalStateException("Transfer request is already rejected/cancelled.");
+        }
+
+        transfer.setStatus(TransferRequestStatus.REJECTED);
+        TransferRequest updated = transferRequestRepository.save(transfer);
+
+        String actor = (currentUser != null) ? currentUser.getEmail() : "seller";
+        auditService.logEvent(
+                actor,
+                "CANCEL_TRANSFER",
+                "LandRecord",
+                transfer.getRecordId(),
+                "Cancelled transfer " + transferId + " to " + transfer.getBuyerName()
+        );
+
+        return TransferResponse.from(updated);
+    }
+
+    @Transactional
     public List<TransferResponse> getPendingRegistrarTransfers() {
+        // Sync any AWAITING_SELLER_CONSENT transfers whose signing request is already COMPLETED
+        transferRequestRepository.findByStatus(TransferRequestStatus.AWAITING_SELLER_CONSENT)
+                .forEach(this::syncConsentStatus);
+
         return transferRequestRepository.findByStatus(TransferRequestStatus.AWAITING_REGISTRAR_APPROVAL)
                 .stream()
                 .map(TransferResponse::from)
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public List<TransferResponse> getTransfersForRecord(String recordId) {
         return transferRequestRepository.findByRecordId(recordId)
                 .stream()
+                .map(this::syncConsentStatus)
                 .map(TransferResponse::from)
                 .collect(Collectors.toList());
+    }
+
+    private java.util.Optional<String> resolveBuyerUserId(TransferRequest transfer) {
+        if (transfer.getBuyerAddress() != null && !transfer.getBuyerAddress().isBlank()) {
+            var walletOpt = walletRepository.findByAddressAndRevokedAtIsNull(transfer.getBuyerAddress().toLowerCase());
+            if (walletOpt.isPresent()) {
+                return java.util.Optional.of(walletOpt.get().getUserId());
+            }
+        }
+        if (transfer.getBuyerName() != null && !transfer.getBuyerName().isBlank()) {
+            var userOpt = userRepository.findByEmail(transfer.getBuyerName().trim());
+            if (userOpt.isPresent()) {
+                return java.util.Optional.of(userOpt.get().getId());
+            }
+        }
+        return java.util.Optional.empty();
     }
 
     private String computeSha256(byte[] bytes) {
