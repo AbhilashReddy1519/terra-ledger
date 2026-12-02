@@ -1,21 +1,26 @@
 /**
  * pages/NotFoundPage.jsx
  *
- * Friendly 404 shown for any unmatched route.
+ * Editorial 404 page using Paper + Ink tokens.
  */
 
 import { Link } from 'react-router-dom';
+import Button from '../components/Button.jsx';
+import SectionLabel from '../components/SectionLabel.jsx';
+import GrainOverlay from '../components/GrainOverlay.jsx';
 
 export default function NotFoundPage() {
   return (
     <div className="error-page">
+      <GrainOverlay />
+      <SectionLabel>ERROR — 404</SectionLabel>
       <div className="error-page-code">404</div>
-      <h1 className="error-page-title">Page Not Found</h1>
+      <h1 className="error-page-title">Page not found</h1>
       <p className="error-page-desc">
-        The page you're looking for doesn't exist or has been moved.
+        The route you requested does not exist on Terra Ledger.
       </p>
-      <Link to="/" className="btn btn-primary" style={{ marginTop: '1rem' }}>
-        Go home
+      <Link to="/" className="mt-4">
+        <Button variant="primary" arrow>Back to Home</Button>
       </Link>
     </div>
   );
