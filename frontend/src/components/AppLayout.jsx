@@ -10,6 +10,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import GrainOverlay from './GrainOverlay.jsx';
 import Footer from './Footer.jsx';
+import BrandLogo from './BrandLogo.jsx';
 
 export default function AppLayout({ children, transparentHero = false, hideFooter = false }) {
   const { isAuthenticated, email, role, walletAddress, logout } = useAuth();
@@ -59,7 +60,7 @@ export default function AppLayout({ children, transparentHero = false, hideFoote
       <nav className={navClass} aria-label="Main navigation">
         <div className="navbar-inner">
           <Link to="/" className="navbar-brand" onClick={() => setMenuOpen(false)}>
-            TERRA <span>LEDGER</span>
+            <BrandLogo />
           </Link>
 
           <div className="navbar-links">

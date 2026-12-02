@@ -5,6 +5,7 @@
  */
 
 import { Link } from 'react-router-dom';
+import BrandLogo from './BrandLogo.jsx';
 
 export default function Footer() {
   return (
@@ -12,7 +13,7 @@ export default function Footer() {
       <div className="site-footer-inner">
         <div className="site-footer-top">
           <div>
-            <span className="mono-tag">(TERRA LEDGER — LAND RECORDS WALLET)</span>
+            <BrandLogo dark />
             <p className="site-footer-note">
               A match confirms digital byte-for-byte integrity since officer approval. It does not certify paper authenticity or confer legal title.
             </p>

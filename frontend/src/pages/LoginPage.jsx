@@ -20,6 +20,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import Input from '../components/Input.jsx';
 import Button from '../components/Button.jsx';
+import GrainOverlay from '../components/GrainOverlay.jsx';
+import BrandLogo from '../components/BrandLogo.jsx';
+import SectionLabel from '../components/SectionLabel.jsx';
 
 // Map roles to their home routes
 const ROLE_HOME = {
@@ -80,22 +83,29 @@ export default function LoginPage() {
 
   return (
     <div className="auth-page">
+      <GrainOverlay />
       <div className="auth-card">
+        <div className="auth-top-row">
+          <Link to="/" className="auth-home-link">← Overview</Link>
+          <SectionLabel>SIGN IN</SectionLabel>
+        </div>
         <div className="auth-logo">
-          <h1>🌏 Terra Ledger</h1>
-          <p>Sign in to your account</p>
+          <Link to="/" className="auth-brand-link">
+            <BrandLogo size="lg" />
+          </Link>
+          <p>Sign in to your land records wallet</p>
         </div>
 
         {/* Session expired banner */}
         {sessionExpired && (
-          <div className="alert alert-error" style={{ marginBottom: '1.25rem' }} role="alert">
-            ⚠️ Your session expired. Please log in again.
+          <div className="alert alert-error mb-5" role="alert">
+            Your session expired. Please log in again.
           </div>
         )}
 
         {/* API error banner */}
         {apiError && (
-          <div className="alert alert-error" style={{ marginBottom: '1.25rem' }} role="alert">
+          <div className="alert alert-error mb-5" role="alert">
             {apiError}
           </div>
         )}

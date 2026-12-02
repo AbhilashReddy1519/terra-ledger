@@ -412,8 +412,10 @@ export default function CitizenPage() {
             )}
 
             {storageCheck && (
-              <div className={`alert ${storageCheck.integrityValid ? 'alert-success' : 'alert-error'}`} style={{ marginBottom: '1rem' }}>
-                IPFS Storage Check: {storageCheck.message || (storageCheck.integrityValid ? 'Decrypted bytes match stored SHA-256.' : 'Integrity mismatch!')}
+              <div className={`alert ${storageCheck.verified ? 'alert-success' : 'alert-error'} mb-4`}>
+                IPFS Storage Check: {storageCheck.verified
+                  ? `Verified — decrypted bytes (${storageCheck.fileSize} B) match SHA-256 ${storageCheck.sha256Hash}.`
+                  : 'Integrity mismatch!'}
               </div>
             )}
 
