@@ -5,6 +5,8 @@ import com.terraledger.dto.*;
 import com.terraledger.repository.LandRecordRepository;
 import com.terraledger.repository.RecordVersionRepository;
 import com.terraledger.repository.TransferRequestRepository;
+import com.terraledger.repository.UserRepository;
+import com.terraledger.repository.WalletRepository;
 import com.terraledger.security.UserPrincipal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +28,8 @@ public class TransferService {
     private final TransferRequestRepository transferRequestRepository;
     private final LandRecordRepository landRecordRepository;
     private final RecordVersionRepository recordVersionRepository;
+    private final WalletRepository walletRepository;
+    private final UserRepository userRepository;
     private final SigningRequestService signingRequestService;
     private final EncryptionService encryptionService;
     private final IpfsClientService ipfsClientService;
@@ -35,6 +39,8 @@ public class TransferService {
     public TransferService(TransferRequestRepository transferRequestRepository,
                            LandRecordRepository landRecordRepository,
                            RecordVersionRepository recordVersionRepository,
+                           WalletRepository walletRepository,
+                           UserRepository userRepository,
                            SigningRequestService signingRequestService,
                            EncryptionService encryptionService,
                            IpfsClientService ipfsClientService,
@@ -43,6 +49,8 @@ public class TransferService {
         this.transferRequestRepository = transferRequestRepository;
         this.landRecordRepository = landRecordRepository;
         this.recordVersionRepository = recordVersionRepository;
+        this.walletRepository = walletRepository;
+        this.userRepository = userRepository;
         this.signingRequestService = signingRequestService;
         this.encryptionService = encryptionService;
         this.ipfsClientService = ipfsClientService;
@@ -183,11 +191,12 @@ public class TransferService {
         );
         recordVersionRepository.save(newVersion);
 
-        // 5. Update LandRecord state
+        // 5. Update LandRecord state & transfer record ownership to buyer account when matched
         record.setOwnerName(transfer.getBuyerName());
         record.setCurrentVersion(nextVer);
         record.setSha256Hash(sha256Hex);
         record.setIpfsCid(ipfsCid);
+        resolveBuyerUserId(transfer).ifPresent(record::setUploadedBy);
         landRecordRepository.save(record);
 
         // 6. Update TransferRequest state
@@ -294,6 +303,22 @@ public class TransferService {
                 .map(this::syncConsentStatus)
                 .map(TransferResponse::from)
                 .collect(Collectors.toList());
+    }
+
+    private java.util.Optional<String> resolveBuyerUserId(TransferRequest transfer) {
+        if (transfer.getBuyerAddress() != null && !transfer.getBuyerAddress().isBlank()) {
+            var walletOpt = walletRepository.findByAddressAndRevokedAtIsNull(transfer.getBuyerAddress().toLowerCase());
+            if (walletOpt.isPresent()) {
+                return java.util.Optional.of(walletOpt.get().getUserId());
+            }
+        }
+        if (transfer.getBuyerName() != null && !transfer.getBuyerName().isBlank()) {
+            var userOpt = userRepository.findByEmail(transfer.getBuyerName().trim());
+            if (userOpt.isPresent()) {
+                return java.util.Optional.of(userOpt.get().getId());
+            }
+        }
+        return java.util.Optional.empty();
     }
 
     private String computeSha256(byte[] bytes) {

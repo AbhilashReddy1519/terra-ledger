@@ -498,7 +498,7 @@ export default function CitizenPage() {
                     />
                     <Input
                       id="buyer-addr"
-                      label="Buyer Wallet Address (Optional)"
+                      label="Buyer Wallet Address (Recommended — links record to buyer account)"
                       value={buyerAddress}
                       onChange={(e) => setBuyerAddress(e.target.value)}
                       placeholder="0x..."

@@ -173,7 +173,12 @@ public class LandRecordService {
                     : landRecordRepository.findByUploadedByOrderByCreatedAtDesc(currentUser.getId());
         }
 
-        return records.stream().map(RecordResponse::fromEntity).toList();
+        return records.stream().map(r -> {
+            String txHash = recordVersionRepository.findTopByRecordIdOrderByVersionDesc(r.getId())
+                    .map(RecordVersion::getTxHash)
+                    .orElse(null);
+            return RecordResponse.fromEntity(r, txHash);
+        }).toList();
     }
 
     @Transactional
