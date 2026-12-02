@@ -57,7 +57,7 @@ export default function VerifyPage() {
               id="verify-file"
               type="file"
               className="input-field"
-              accept="image/*,application/pdf"
+              accept="image/*,application/pdf,.txt,text/plain"
               onChange={(e) => setFile(e.target.files[0] || null)}
               disabled={loading}
             />

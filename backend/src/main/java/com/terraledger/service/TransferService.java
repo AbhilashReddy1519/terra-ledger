@@ -196,6 +196,9 @@ public class TransferService {
         record.setCurrentVersion(nextVer);
         record.setSha256Hash(sha256Hex);
         record.setIpfsCid(ipfsCid);
+        record.setFileName("mutation_transfer_v" + nextVer + ".txt");
+        record.setFileContentType("text/plain; charset=utf-8");
+        record.setFileSize((long) transferDocBytes.length);
         resolveBuyerUserId(transfer).ifPresent(record::setUploadedBy);
         landRecordRepository.save(record);
 

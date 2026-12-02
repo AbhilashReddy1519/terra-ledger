@@ -470,5 +470,7 @@ public class MutationAndTransferIntegrationTest {
         assertThat(buyerRecords[0].getId()).isEqualTo(initialRecord.getId());
         assertThat(buyerRecords[0].getOwnerName()).isEqualTo("Abhilash Reddy");
         assertThat(buyerRecords[0].getCurrentVersion()).isEqualTo(2);
+        assertThat(buyerRecords[0].getFileName()).isEqualTo("mutation_transfer_v2.txt");
+        assertThat(buyerRecords[0].getFileContentType()).startsWith("text/plain");
     }
 }
