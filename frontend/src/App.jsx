@@ -20,6 +20,7 @@ import RegisterPage from './pages/RegisterPage.jsx';
 import CitizenPage  from './pages/CitizenPage.jsx';
 import OfficerPage  from './pages/OfficerPage.jsx';
 import AdminPage    from './pages/AdminPage.jsx';
+import VerifyPage   from './pages/VerifyPage.jsx';
 import SkeletonPage from './pages/SkeletonPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import ProtectedRoute from './routes/ProtectedRoute.jsx';
@@ -72,6 +73,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
               <AdminPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/verify"
+          element={
+            <ProtectedRoute allowedRoles={['CITIZEN', 'OFFICER', 'REGISTRAR', 'ADMIN']}>
+              <VerifyPage />
             </ProtectedRoute>
           }
         />

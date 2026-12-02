@@ -23,9 +23,10 @@ import Button from '../components/Button.jsx';
 
 // Map roles to their home routes
 const ROLE_HOME = {
-  CITIZEN: '/citizen',
-  OFFICER: '/officer',
-  ADMIN:   '/admin',
+  CITIZEN:   '/citizen',
+  OFFICER:   '/officer',
+  REGISTRAR: '/officer',
+  ADMIN:     '/admin',
 };
 
 function validateForm({ email, password }) {
