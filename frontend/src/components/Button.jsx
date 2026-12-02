@@ -1,11 +1,9 @@
 /**
  * components/Button.jsx
  *
- * Reusable button with:
- *  - variant: 'primary' | 'ghost' | 'danger'
- *  - size:    'sm' | 'md' (default)
- *  - full:    boolean (full width)
- *  - loading: boolean (shows spinner + disables)
+ * Editorial button with animated diagonal arrow (↗) option.
+ * Preserves all existing props: variant ('primary' | 'ghost' | 'danger' | 'accent'),
+ * size ('sm' | 'md'), full, loading, disabled, type, onClick, className.
  */
 
 import Spinner from './Spinner.jsx';
@@ -17,6 +15,7 @@ export default function Button({
   full = false,
   loading = false,
   disabled = false,
+  arrow = false,
   type = 'button',
   onClick,
   className = '',
@@ -41,7 +40,13 @@ export default function Button({
       {...rest}
     >
       {loading && <Spinner />}
-      {children}
+      <span className="btn-label">{children}</span>
+      {arrow && !loading && (
+        <span className="btn-arrow-box" aria-hidden="true">
+          <span className="btn-arrow-icon btn-arrow-out">↗</span>
+          <span className="btn-arrow-icon btn-arrow-in">↗</span>
+        </span>
+      )}
     </button>
   );
 }
