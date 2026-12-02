@@ -77,4 +77,34 @@ public class TransferController {
                     .body(Map.of("error", "Transfer approval failed: " + e.getMessage()));
         }
     }
+
+    @PostMapping("/api/registrar/transfers/{id}/reject")
+    public ResponseEntity<?> rejectTransfer(
+            @PathVariable("id") String id,
+            @RequestBody(required = false) ApproveTransferRequest request,
+            @AuthenticationPrincipal UserPrincipal registrarUser) {
+        try {
+            ApproveTransferRequest dto = (request != null) ? request : new ApproveTransferRequest("Rejected by Registrar");
+            TransferResponse response = transferService.rejectTransfer(id, dto, registrarUser);
+            return ResponseEntity.ok(response);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/api/transfers/{id}/cancel")
+    public ResponseEntity<?> cancelTransfer(
+            @PathVariable("id") String id,
+            @AuthenticationPrincipal UserPrincipal user) {
+        try {
+            TransferResponse response = transferService.cancelTransfer(id, user);
+            return ResponseEntity.ok(response);
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        }
+    }
 }

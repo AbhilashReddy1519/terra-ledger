@@ -213,6 +213,69 @@ public class TransferService {
     }
 
     @Transactional
+    public TransferResponse rejectTransfer(String transferId, ApproveTransferRequest rejectDto, UserPrincipal registrarUser) {
+        String registrarEmail = (registrarUser != null) ? registrarUser.getEmail() : "registrar@example.com";
+        TransferRequest transfer = transferRequestRepository.findById(transferId)
+                .orElseThrow(() -> new IllegalArgumentException("Transfer request not found: " + transferId));
+
+        if (transfer.getStatus() == TransferRequestStatus.APPROVED) {
+            throw new IllegalStateException("Cannot reject a transfer that has already been approved.");
+        }
+        if (transfer.getStatus() == TransferRequestStatus.REJECTED) {
+            throw new IllegalStateException("Transfer request has already been rejected.");
+        }
+
+        transfer.setStatus(TransferRequestStatus.REJECTED);
+        transfer.setApprovedBy(registrarEmail);
+        TransferRequest updated = transferRequestRepository.save(transfer);
+
+        String remarks = (rejectDto != null && rejectDto.getRemarks() != null && !rejectDto.getRemarks().isBlank())
+                ? rejectDto.getRemarks()
+                : "Rejected by Land Registrar";
+
+        auditService.logEvent(
+                registrarEmail,
+                "REJECT_TRANSFER",
+                "LandRecord",
+                transfer.getRecordId(),
+                "Rejected transfer " + transferId + " to " + transfer.getBuyerName() + ": " + remarks
+        );
+
+        return TransferResponse.from(updated);
+    }
+
+    @Transactional
+    public TransferResponse cancelTransfer(String transferId, UserPrincipal currentUser) {
+        TransferRequest transfer = transferRequestRepository.findById(transferId)
+                .orElseThrow(() -> new IllegalArgumentException("Transfer request not found: " + transferId));
+
+        if (currentUser != null && !currentUser.isOfficerOrAdmin()
+                && !transfer.getSellerUserId().equals(currentUser.getId())) {
+            throw new IllegalStateException("Only the initiating seller or an admin can cancel this transfer.");
+        }
+        if (transfer.getStatus() == TransferRequestStatus.APPROVED) {
+            throw new IllegalStateException("Cannot cancel a transfer that has already been approved.");
+        }
+        if (transfer.getStatus() == TransferRequestStatus.REJECTED) {
+            throw new IllegalStateException("Transfer request is already rejected/cancelled.");
+        }
+
+        transfer.setStatus(TransferRequestStatus.REJECTED);
+        TransferRequest updated = transferRequestRepository.save(transfer);
+
+        String actor = (currentUser != null) ? currentUser.getEmail() : "seller";
+        auditService.logEvent(
+                actor,
+                "CANCEL_TRANSFER",
+                "LandRecord",
+                transfer.getRecordId(),
+                "Cancelled transfer " + transferId + " to " + transfer.getBuyerName()
+        );
+
+        return TransferResponse.from(updated);
+    }
+
+    @Transactional
     public List<TransferResponse> getPendingRegistrarTransfers() {
         // Sync any AWAITING_SELLER_CONSENT transfers whose signing request is already COMPLETED
         transferRequestRepository.findByStatus(TransferRequestStatus.AWAITING_SELLER_CONSENT)

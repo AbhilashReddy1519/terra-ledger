@@ -30,3 +30,11 @@ export function getPendingRegistrarTransfers() {
 export function approveTransfer(id, remarks = 'Approved by Registrar') {
   return post(`/api/registrar/transfers/${encodeURIComponent(id)}/approve`, { remarks });
 }
+
+export function rejectTransfer(id, remarks = 'Rejected by Registrar') {
+  return post(`/api/registrar/transfers/${encodeURIComponent(id)}/reject`, { remarks });
+}
+
+export function cancelTransfer(id) {
+  return post(`/api/transfers/${encodeURIComponent(id)}/cancel`, {});
+}

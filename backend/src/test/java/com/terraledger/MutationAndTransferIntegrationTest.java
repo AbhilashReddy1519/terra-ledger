@@ -351,4 +351,51 @@ public class MutationAndTransferIntegrationTest {
                         .content("{}"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    @DisplayName("Registrar can reject a transfer and seller can cancel a pending transfer")
+    void testRegistrarRejectAndSellerCancelTransfer() throws Exception {
+        RecordResponse initialRecord = uploadAndCommitInitialRecord();
+
+        CreateTransferRequest transferDto = new CreateTransferRequest(
+                initialRecord.getId(),
+                "Bob Singh",
+                "0x1111111111111111111111111111111111111111",
+                citizenAddress
+        );
+
+        String create1 = mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + citizenToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(transferDto)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        TransferResponse t1 = objectMapper.readValue(create1, TransferResponse.class);
+
+        // Registrar rejects t1
+        String rejectJson = mockMvc.perform(post("/api/registrar/transfers/" + t1.getId() + "/reject")
+                        .header("Authorization", "Bearer " + registrarToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"remarks\":\"Missing tax clearance\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        TransferResponse rejected = objectMapper.readValue(rejectJson, TransferResponse.class);
+        assertThat(rejected.getStatus()).isEqualTo(TransferRequestStatus.REJECTED);
+
+        // Seller creates t2 and cancels it
+        String create2 = mockMvc.perform(post("/api/transfers")
+                        .header("Authorization", "Bearer " + citizenToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(transferDto)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        TransferResponse t2 = objectMapper.readValue(create2, TransferResponse.class);
+
+        String cancelJson = mockMvc.perform(post("/api/transfers/" + t2.getId() + "/cancel")
+                        .header("Authorization", "Bearer " + citizenToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        TransferResponse cancelled = objectMapper.readValue(cancelJson, TransferResponse.class);
+        assertThat(cancelled.getStatus()).isEqualTo(TransferRequestStatus.REJECTED);
+    }
 }

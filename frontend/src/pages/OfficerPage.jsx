@@ -28,6 +28,7 @@ import {
 import {
   getPendingRegistrarTransfers,
   approveTransfer,
+  rejectTransfer,
 } from '../api/transfers.js';
 import { getAllAuditEvents } from '../api/audit.js';
 
@@ -173,6 +174,23 @@ export default function OfficerPage() {
     }
   }
 
+  async function handleRejectTransfer(transferId) {
+    setBusyId(transferId);
+    setActionMsg(null);
+    try {
+      await rejectTransfer(transferId, 'Rejected by Land Registrar');
+      setActionMsg({
+        type: 'success',
+        text: `Transfer ${transferId} rejected.`,
+      });
+      await loadAll();
+    } catch (err) {
+      setActionMsg({ type: 'error', text: err.message || 'Transfer rejection failed.' });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <AppLayout>
       <div className="dashboard-welcome" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
@@ -238,13 +256,23 @@ export default function OfficerPage() {
                         <td><span className="mono-code">{t.sellerAddress}</span></td>
                         <td><span className="mono-code">{t.signingRequestId}</span></td>
                         <td>
-                          <Button
-                            size="sm"
-                            loading={busyId === t.id}
-                            onClick={() => handleApproveTransfer(t.id)}
-                          >
-                            Approve & Append Version
-                          </Button>
+                          <div className="action-row">
+                            <Button
+                              size="sm"
+                              loading={busyId === t.id}
+                              onClick={() => handleApproveTransfer(t.id)}
+                            >
+                              Approve & Append Version
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              loading={busyId === t.id}
+                              onClick={() => handleRejectTransfer(t.id)}
+                            >
+                              Reject
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}

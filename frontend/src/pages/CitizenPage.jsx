@@ -33,6 +33,7 @@ import {
 import {
   initiateTransfer,
   getTransfersForRecord,
+  cancelTransfer,
 } from '../api/transfers.js';
 import {
   getSigningRequest,
@@ -235,6 +236,20 @@ export default function CitizenPage() {
       setActiveSigningReq(sr);
     } catch (err) {
       setActionMsg({ type: 'error', text: err.message || 'Failed to load signing request.' });
+    }
+  }
+
+  async function handleCancelTransfer(transferId) {
+    setActionMsg(null);
+    try {
+      await cancelTransfer(transferId);
+      setActiveSigningReq(null);
+      setActionMsg({ type: 'success', text: `Transfer ${transferId} cancelled.` });
+      if (selectedRecord) {
+        await openRecordInspector(selectedRecord);
+      }
+    } catch (err) {
+      setActionMsg({ type: 'error', text: err.message || 'Failed to cancel transfer.' });
     }
   }
 
@@ -557,11 +572,18 @@ export default function CitizenPage() {
                           <td><strong>{t.status}</strong></td>
                           <td><span className="mono-code">{t.txHash || '—'}</span></td>
                           <td>
-                            {t.status === 'AWAITING_SELLER_CONSENT' && (
-                              <Button size="sm" onClick={() => handleOpenSigningRequest(t.signingRequestId)}>
-                                Sign Consent
-                              </Button>
-                            )}
+                            <div className="action-row">
+                              {t.status === 'AWAITING_SELLER_CONSENT' && (
+                                <Button size="sm" onClick={() => handleOpenSigningRequest(t.signingRequestId)}>
+                                  Sign Consent
+                                </Button>
+                              )}
+                              {(t.status === 'AWAITING_SELLER_CONSENT' || t.status === 'AWAITING_REGISTRAR_APPROVAL') && (
+                                <Button size="sm" variant="danger" onClick={() => handleCancelTransfer(t.id)}>
+                                  Cancel
+                                </Button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
